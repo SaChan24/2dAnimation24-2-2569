@@ -2,7 +2,7 @@ using UnityEditor.Experimental.GraphView;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-public class G_PlayerSimple : MonoBehaviour // ***** ต้นฉบับได้
+public class G_PlayerSimple : MonoBehaviour
 {
     private Rigidbody2D rigid;
     private Animator anim;
@@ -34,36 +34,43 @@ public class G_PlayerSimple : MonoBehaviour // ***** ต้นฉบับได
 
     [SerializeField] private Vector2 wallJumpForce = new Vector2(10f, 15f);
 
+    [Header("Particles")]
+    [SerializeField] private ParticleSystem moveParticle;
 
     private void Awake()
     {
         rigid = GetComponent<Rigidbody2D>();
         anim = GetComponentInChildren<Animator>();
     }
+
     private void Update()
     {
+        InputVal(); // ย้ายมารับค่า Input ก่อน
+        GroundAndWallCheck();
+
         JumpState();
         Jump();
         WallSlide();
-        InputVal();
         Move();
         Flip();
-        GroundAndWallCheck();
         Animation();
+
+        HandleParticle(); // เพิ่มฟังก์ชันเช็ก Particle อัตโนมัติทุกเฟรม
     }
+
     private void JumpState()
     {
-        if(!isGrounded && !isJumping) // takeoff
+        if (!isGrounded && !isJumping) // takeoff
         {
             isJumping = true;
 
-            if(rigid.linearVelocityY <= 0f) // เริ่มนับ coyoteJump
+            if (rigid.linearVelocityY <= 0f) // เริ่มนับ coyoteJump
             {
                 coyoteTime = Time.time;
             }
         }
 
-        if(isGrounded && isJumping) // landing
+        if (isGrounded && isJumping) // landing
         {
             isJumping = false;
             isWallJumping = false;
@@ -91,6 +98,7 @@ public class G_PlayerSimple : MonoBehaviour // ***** ต้นฉบับได
             isWallSliding = false;
         }
     }
+
     private void Jump()
     {
         if (Input.GetKeyDown(KeyCode.Space))
@@ -104,15 +112,15 @@ public class G_PlayerSimple : MonoBehaviour // ***** ต้นฉบับได
                 }
                 else // doubleJump, coyoteJump
                 {
-                    if(rigid.linearVelocityY > 0f && canDoubleJump) // *** doubleJump
+                    if (rigid.linearVelocityY > 0f && canDoubleJump) // *** doubleJump
                     {
                         canDoubleJump = false;
                         rigid.linearVelocity = new Vector2(rigid.linearVelocityX, jumpForce);
                     }
 
-                    if(rigid.linearVelocityY <= 0f)
+                    if (rigid.linearVelocityY <= 0f)
                     {
-                        if(Time.time < coyoteTime + coyoteTimeLimit) // *** coyoteJump
+                        if (Time.time < coyoteTime + coyoteTimeLimit) // *** coyoteJump
                         {
                             coyoteTime = 0f;
                             rigid.linearVelocity = new Vector2(rigid.linearVelocityX, jumpForce);
@@ -140,6 +148,31 @@ public class G_PlayerSimple : MonoBehaviour // ***** ต้นฉบับได
             }
         }
     }
+
+    // ---------------------------------------------------------
+    // ฟังก์ชันใหม่สำหรับจัดการ Particle อัตโนมัติ
+    // ---------------------------------------------------------
+    private void HandleParticle()
+    {
+        if (moveParticle == null) return;
+
+        // ถ้าตัวละครอยู่บนพื้น และมีการกดปุ่มเดิน (ค่า X_input ไม่เป็น 0)
+        if (isGrounded && Mathf.Abs(X_input) > 0.1f)
+        {
+            if (!moveParticle.isPlaying)
+            {
+                moveParticle.Play(); // สั่งให้เล่น Particle
+            }
+        }
+        else // ถ้ากระโดดอยู่ ลอยอยู่บนอากาศ หรือ ยืนนิ่งๆ
+        {
+            if (moveParticle.isPlaying)
+            {
+                moveParticle.Stop(); // สั่งให้หยุด Particle
+            }
+        }
+    }
+
     private void WallSlide()
     {
         if (!isWalled || isGrounded || isWallJumping || rigid.linearVelocityY > 0f)
@@ -148,11 +181,13 @@ public class G_PlayerSimple : MonoBehaviour // ***** ต้นฉบับได
         float Y_slide = Y_input < 0f ? 1f : .5f;
         rigid.linearVelocity = new Vector2(X_input * moveSpeed, rigid.linearVelocityY * Y_slide);
     }
+
     private void InputVal()
     {
         X_input = Input.GetAxisRaw("Horizontal");
         Y_input = Input.GetAxisRaw("Vertical");
     }
+
     private void Move()
     {
         if (isWallJumping || isWallSliding)
@@ -162,30 +197,33 @@ public class G_PlayerSimple : MonoBehaviour // ***** ต้นฉบับได
         {
             rigid.linearVelocity = new Vector2(X_input * moveSpeed, rigid.linearVelocityY);
         }
-        else 
+        else
         {
             float X_airMove = X_input != 0f ? X_input * moveSpeed : rigid.linearVelocityX;
             rigid.linearVelocity = new Vector2(X_airMove, rigid.linearVelocityY);
         }
     }
+
     private void Flip()
     {
-        if(rigid.linearVelocityX  > 0.1f)
+        if (rigid.linearVelocityX > 0.1f)
         {
             facing = -1;
             transform.rotation = Quaternion.identity;
         }
-        else if(rigid.linearVelocityX < -0.1f)
+        else if (rigid.linearVelocityX < -0.1f)
         {
             facing = 1;
             transform.rotation = Quaternion.Euler(0f, 180f, 0f);
         }
     }
+
     private void GroundAndWallCheck()
     {
         isGrounded = Physics2D.Raycast(transform.position, Vector2.down, groundDistCheck, groundLayer);
         isWalled = Physics2D.Raycast(transform.position, transform.right, wallDistCheck, groundLayer);
     }
+
     private void OnDrawGizmos()
     {
         Gizmos.color = Color.blue;
@@ -193,12 +231,13 @@ public class G_PlayerSimple : MonoBehaviour // ***** ต้นฉบับได
         Gizmos.color = Color.red;
         Gizmos.DrawLine(transform.position, transform.position + transform.right * wallDistCheck);
     }
+
     private void Animation()
     {
         anim.SetBool("isGrounded", isGrounded);
         anim.SetBool("isWallSliding", isWallSliding);
 
-        if(!isWalled)
+        if (!isWalled)
             anim.SetFloat("velX", rigid.linearVelocityX);
         else
             anim.SetFloat("velX", 0f);
